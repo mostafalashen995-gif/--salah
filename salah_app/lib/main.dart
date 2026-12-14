@@ -39,6 +39,17 @@ class App extends StatelessWidget {
       );
 }
 
+final lastRead = ValueNotifier<String?>(null);
+Future<void> setLast(String name, int n) async {
+  lastRead.value = '$name|$n';
+  (await SharedPreferences.getInstance()).setString('last', '$name|$n');
+}
+
+String fmtT(DateTime d) {
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  return '$h:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'ص' : 'م'}';
+}
+
 class Home extends StatefulWidget {
   const Home({super.key});
   @override
@@ -46,29 +57,168 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  int i = 0;
+  int i = 0; // 0 رئيسية, 1 مواقيت, 2 قبلة, 3 قرآن, 4 أذكار, 5 مسبحة
+  static const titles = ['الرئيسية', 'مواقيت الصلاة', 'اتجاه القبلة', 'القرآن الكريم', 'أذكار', 'السبحة'];
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) => lastRead.value = p.getString('last'));
+  }
+
+  void go(int v) => setState(() => i = v);
+
+  Widget nav(IconData ic, int idx) => Expanded(
+      child: InkWell(
+          onTap: () => go(idx),
+          child: Icon(ic, size: 28, color: i == idx ? const Color(0xFFD65CFF) : Colors.white54)));
+
   @override
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
-            child: IndexedStack(index: i, children: const [
-          PrayerPage(),
-          QiblaPage(),
-          QuranPage(),
-          AdhkarPage(),
-          TasbeehPage(),
+            child: Column(children: [
+          Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+              child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(titles[i],
+                      style: const TextStyle(
+                          fontSize: 26, fontWeight: FontWeight.bold, color: Color(0xFFB04CE0))))),
+          Expanded(
+              child: IndexedStack(index: i, children: [
+            HomePage(go),
+            const PrayerPage(),
+            const QiblaPage(),
+            const QuranPage(),
+            const AdhkarPage(),
+            const TasbeehPage(),
+          ])),
         ])),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: i,
-          onDestinationSelected: (v) => setState(() => i = v),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.access_time), label: 'المواقيت'),
-            NavigationDestination(icon: Icon(Icons.explore), label: 'القبلة'),
-            NavigationDestination(icon: Icon(Icons.menu_book), label: 'القرآن'),
-            NavigationDestination(icon: Icon(Icons.wb_twilight), label: 'الأذكار'),
-            NavigationDestination(icon: Icon(Icons.touch_app), label: 'المسبحة'),
-          ],
+        bottomNavigationBar: Container(
+          height: 74,
+          decoration: const BoxDecoration(
+              color: cardC, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+          child: Row(children: [
+            nav(Icons.menu_book, 3),
+            nav(Icons.access_time, 1),
+            Expanded(
+                child: Transform.translate(
+                    offset: const Offset(0, -18),
+                    child: GestureDetector(
+                        onTap: () => go(0),
+                        child: Container(
+                            width: 62,
+                            height: 62,
+                            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: grad),
+                            child: const Icon(Icons.home_rounded, size: 32))))),
+            nav(Icons.explore, 2),
+            nav(Icons.touch_app, 5),
+          ]),
         ),
       );
+}
+
+class HomePage extends StatefulWidget {
+  final void Function(int) go;
+  const HomePage(this.go, {super.key});
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  Timer? t;
+  @override
+  void initState() {
+    super.initState();
+    t = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    t?.cancel();
+    super.dispose();
+  }
+
+  Widget sec(String title, IconData ic, int target, {double h = 130}) => GestureDetector(
+        onTap: () => widget.go(target),
+        child: Container(
+          height: h,
+          decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                  colors: [Color(0xFF2A1238), Color(0xFF6A1B8F)],
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft),
+              borderRadius: BorderRadius.circular(22)),
+          child: Stack(children: [
+            PositionedDirectional(
+                end: 16, top: 14, child: Icon(ic, size: h > 120 ? 54 : 44, color: Colors.pinkAccent)),
+            Align(
+                alignment: AlignmentDirectional.bottomEnd,
+                child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(title,
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)))),
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    const days = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+    HijriCalendar.setLocal('ar');
+    final h = HijriCalendar.now();
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Container(
+        height: 210,
+        decoration: BoxDecoration(gradient: grad, borderRadius: BorderRadius.circular(26)),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(children: [
+          const Positioned(
+              left: -20, bottom: -25, child: Icon(Icons.mosque, size: 190, color: Colors.white12)),
+          Positioned(
+              right: 18, top: 14, child: Icon(Icons.nightlight_round, size: 34, color: Colors.white70)),
+          Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text(days[now.weekday - 1], style: const TextStyle(fontSize: 26)),
+            Text(fmtT(now), style: const TextStyle(fontSize: 54, fontWeight: FontWeight.bold)),
+          ]),
+          Positioned(
+              left: 18,
+              bottom: 16,
+              child: Text('${h.hDay} ${h.longMonthName} ${h.hYear} هـ',
+                  style: const TextStyle(fontSize: 15))),
+          PositionedDirectional(
+              end: 18,
+              bottom: 14,
+              child: ValueListenableBuilder<String?>(
+                  valueListenable: lastRead,
+                  builder: (c, v, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('آخر قراءة', style: TextStyle(fontSize: 13, color: Colors.white70)),
+                        Text(v == null ? 'ابدأ القراءة' : 'سورة ${v.split('|')[0]}',
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                      ]))),
+        ]),
+      ),
+      const SizedBox(height: 22),
+      const Text('الأقسام الرئيسية', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 12),
+      sec('القرآن الكريم', Icons.menu_book, 3, h: 120),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: sec('أذكار', Icons.auto_stories, 4, h: 110)),
+        const SizedBox(width: 12),
+        Expanded(child: sec('السبحة', Icons.touch_app, 5, h: 110)),
+      ]),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: sec('مواقيت الصلاة', Icons.access_time, 1, h: 110)),
+        const SizedBox(width: 12),
+        Expanded(child: sec('اتجاه القبلة', Icons.explore, 2, h: 110)),
+      ]),
+    ]);
+  }
 }
 
 // ---------- الموقع ----------
@@ -320,26 +470,74 @@ class _QuranPageState extends State<QuranPage> {
     }
   }
 
+  void open(String name, int n) {
+    setLast(name, n);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => SurahPage(n, name)));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (failed) return msg('محتاج إنترنت أول مرة لتحميل القرآن، وبعدها يشتغل بدون نت.', load);
     if (surahs == null) return const Center(child: CircularProgressIndicator());
     return ListView.builder(
-        padding: const EdgeInsets.all(12),
-        itemCount: surahs!.length,
-        itemBuilder: (c, i) {
-          final s = surahs![i];
-          return Card(
-            color: cardC,
-            child: ListTile(
-              leading: CircleAvatar(
-                  backgroundColor: plum, child: Text('${s['number']}')),
-              title: Text(s['name'], style: const TextStyle(fontSize: 20)),
-              subtitle: Text('${s['numberOfAyahs']} آية'),
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => SurahPage(s['number'], s['name']))),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+        itemCount: surahs!.length + 1,
+        itemBuilder: (c, idx) {
+          if (idx == 0) {
+            return ValueListenableBuilder<String?>(
+                valueListenable: lastRead,
+                builder: (c, v, _) {
+                  final parts = (v ?? '').split('|');
+                  return GestureDetector(
+                    onTap: v == null ? null : () => open(parts[0], int.parse(parts[1])),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(20),
+                      height: 120,
+                      decoration: BoxDecoration(
+                          gradient: grad, borderRadius: BorderRadius.circular(24)),
+                      child: Row(children: [
+                        const Icon(Icons.auto_stories, size: 56, color: Colors.white54),
+                        const Spacer(),
+                        Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              const Text('آخر قراءة', style: TextStyle(color: Colors.white70)),
+                              Text(v == null ? 'لسه ما بدأتش' : 'سورة ${parts[0]}',
+                                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                            ]),
+                      ]),
+                    ),
+                  );
+                });
+          }
+          final s = surahs![idx - 1];
+          return Column(children: [
+            InkWell(
+              onTap: () => open(s['name'], s['number']),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(children: [
+                  Stack(alignment: Alignment.center, children: [
+                    const Icon(Icons.hexagon_outlined, size: 54, color: Color(0xFFB04CE0)),
+                    Text('${s['number']}', style: const TextStyle(fontSize: 16)),
+                  ]),
+                  const SizedBox(width: 14),
+                  Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(s['name'], style: const TextStyle(fontSize: 22)),
+                    Text(
+                        '${s['revelationType'] == 'Meccan' ? 'مكية' : 'مدنية'} ● آياتها ${s['numberOfAyahs']} آية',
+                        style: const TextStyle(color: Colors.white54)),
+                  ])),
+                  Text(s['englishName'],
+                      style: const TextStyle(color: Color(0xFFB04CE0), fontSize: 15)),
+                ]),
+              ),
             ),
-          );
+            const Divider(color: Colors.white12, height: 1),
+          ]);
         });
   }
 }
@@ -371,8 +569,7 @@ class _SurahPageState extends State<SurahPage> {
       var raw = p.getString(key);
       if (raw == null) {
         final r = await http
-            .get(Uri.parse(
-                'https://api.alquran.cloud/v1/surah/${widget.n}/quran-uthmani'))
+            .get(Uri.parse('https://api.alquran.cloud/v1/surah/${widget.n}/quran-uthmani'))
             .timeout(const Duration(seconds: 20));
         raw = r.body;
         jsonDecode(raw)['data']['ayahs'];
@@ -416,58 +613,114 @@ class _SurahPageState extends State<SurahPage> {
 }
 
 // ---------- الأذكار ----------
-const adhkar = [
-  ('أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ', 1),
-  ('حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ', 7),
-  ('بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ', 3),
-  ('سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', 100),
-  ('أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ', 100),
-  ('لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', 10),
-  ('اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ', 10),
+const cats = <(String, IconData, Color, List<(String, int)>)>[
+  ('أذكار الصباح', Icons.wb_sunny, Color(0xFF6B5A2A), [
+    ('أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ', 1),
+    ('حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ', 7),
+    ('بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ', 3),
+    ('سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', 100),
+    ('أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ', 100),
+  ]),
+  ('أذكار المساء', Icons.nightlight_round, Color(0xFF45337A), [
+    ('أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ', 1),
+    ('حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ', 7),
+    ('بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ', 3),
+    ('سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', 100),
+  ]),
+  ('أذكار الاستيقاظ', Icons.alarm, Color(0xFF42231F), [
+    ('الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ', 1),
+  ]),
+  ('أذكار النوم', Icons.bedtime, Color(0xFF1F6068), [
+    ('بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا', 1),
+    ('سُبْحَانَ اللَّهِ', 33),
+    ('الْحَمْدُ لِلَّهِ', 33),
+    ('اللَّهُ أَكْبَرُ', 34),
+  ]),
+  ('أذكار بعد الصلاة', Icons.mosque, Color(0xFF1B3A63), [
+    ('أَسْتَغْفِرُ اللَّهَ', 3),
+    ('سُبْحَانَ اللَّهِ', 33),
+    ('الْحَمْدُ لِلَّهِ', 33),
+    ('اللَّهُ أَكْبَرُ', 33),
+    ('لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ', 1),
+  ]),
 ];
 
-class AdhkarPage extends StatefulWidget {
+class AdhkarPage extends StatelessWidget {
   const AdhkarPage({super.key});
   @override
-  State<AdhkarPage> createState() => _AdhkarPageState();
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+        for (final c in cats)
+          GestureDetector(
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AdhkarList(c))),
+            child: Container(
+              height: 120,
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(color: c.$3, borderRadius: BorderRadius.circular(24)),
+              child: Row(children: [
+                Text(c.$1, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                const Spacer(),
+                Icon(c.$2, size: 64, color: Colors.white54),
+              ]),
+            ),
+          ),
+      ]);
 }
 
-class _AdhkarPageState extends State<AdhkarPage> {
-  late List<int> left = adhkar.map((e) => e.$2).toList();
+class AdhkarList extends StatefulWidget {
+  final (String, IconData, Color, List<(String, int)>) cat;
+  const AdhkarList(this.cat, {super.key});
   @override
-  Widget build(BuildContext context) => ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: adhkar.length,
-      itemBuilder: (c, i) {
-        final done = left[i] == 0;
-        return GestureDetector(
-          onTap: () {
-            if (left[i] > 0) {
-              HapticFeedback.lightImpact();
-              setState(() => left[i]--);
-            }
-          },
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 6),
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-                gradient: done ? null : grad,
-                color: done ? cardC : null,
-                borderRadius: BorderRadius.circular(20)),
-            child: Column(children: [
-              Text(adhkar[i].$1,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 20, height: 1.9)),
-              const SizedBox(height: 8),
-              Text(done ? '✓ تم' : 'المتبقي: ${left[i]}',
-                  style: const TextStyle(color: Colors.white70)),
-            ]),
-          ),
-        );
-      });
+  State<AdhkarList> createState() => _AdhkarListState();
+}
+
+class _AdhkarListState extends State<AdhkarList> {
+  late final List<int> left = widget.cat.$4.map((e) => e.$2).toList();
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(widget.cat.$1)),
+        body: ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: left.length,
+            itemBuilder: (c, i) {
+              final done = left[i] == 0;
+              return GestureDetector(
+                onTap: () {
+                  if (left[i] > 0) {
+                    HapticFeedback.lightImpact();
+                    setState(() => left[i]--);
+                  }
+                },
+                child: Container(
+                  margin: const EdgeInsets.symmetric(vertical: 6),
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                      gradient: done ? null : grad,
+                      color: done ? cardC : null,
+                      borderRadius: BorderRadius.circular(20)),
+                  child: Column(children: [
+                    Text(widget.cat.$4[i].$1,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 20, height: 1.9)),
+                    const SizedBox(height: 8),
+                    Text(done ? '✓ تم' : 'المتبقي: ${left[i]}',
+                        style: const TextStyle(color: Colors.white70)),
+                  ]),
+                ),
+              );
+            }),
+      );
 }
 
 // ---------- المسبحة ----------
+const tasbeehs = [
+  'سُبْحَانَ اللَّهِ',
+  'الْحَمْدُ لِلَّهِ',
+  'اللَّهُ أَكْبَرُ',
+  'لَا إِلَهَ إِلَّا اللَّهُ',
+  'أَسْتَغْفِرُ اللَّهَ',
+];
+
 class TasbeehPage extends StatefulWidget {
   const TasbeehPage({super.key});
   @override
@@ -475,59 +728,135 @@ class TasbeehPage extends StatefulWidget {
 }
 
 class _TasbeehPageState extends State<TasbeehPage> {
-  int count = 0, total = 0, target = 33;
+  int idx = 0, count = 0, today = 0, total = 0, target = 33, taps = 0;
+
+  String get dayKey {
+    final n = DateTime.now();
+    return '${n.year}-${n.month}-${n.day}';
+  }
 
   @override
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((p) {
-      setState(() => total = p.getInt('total') ?? 0);
+      setState(() {
+        total = p.getInt('total') ?? 0;
+        today = p.getString('day') == dayKey ? (p.getInt('today') ?? 0) : 0;
+      });
     });
   }
 
   Future<void> tap() async {
     HapticFeedback.lightImpact();
     setState(() {
+      taps++;
       count++;
+      today++;
       total++;
       if (count >= target) {
         count = 0;
         HapticFeedback.heavyImpact();
       }
     });
-    (await SharedPreferences.getInstance()).setInt('total', total);
+    final p = await SharedPreferences.getInstance();
+    p.setInt('total', total);
+    p.setInt('today', today);
+    p.setString('day', dayKey);
+  }
+
+  void move(int d) => setState(() {
+        idx = (idx + d) % tasbeehs.length;
+        count = 0;
+      });
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          TextButton.icon(
+              onPressed: () => move(1),
+              icon: const Icon(Icons.arrow_back_ios, size: 16),
+              label: const Text('التالي')),
+          IconButton(
+              onPressed: () => setState(() => count = 0),
+              icon: const Icon(Icons.refresh, color: Colors.orange)),
+          TextButton.icon(
+              onPressed: () => move(tasbeehs.length - 1),
+              icon: const Text('السابق'),
+              label: const Icon(Icons.arrow_forward_ios, size: 16)),
+        ]),
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: const Color(0xFF2A1238), borderRadius: BorderRadius.circular(22)),
+          child: Column(children: [
+            Text(tasbeehs[idx],
+                style: const TextStyle(fontSize: 32, color: Colors.orange, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 14),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text('اليوم: $today', style: const TextStyle(color: Colors.white70)),
+              Wrap(spacing: 6, children: [
+                for (final t in [33, 100, 1000])
+                  ChoiceChip(
+                      label: Text('$t'),
+                      selected: target == t,
+                      selectedColor: plum,
+                      onSelected: (_) => setState(() {
+                            target = t;
+                            count = 0;
+                          })),
+              ]),
+              Text('الإجمالي: $total', style: const TextStyle(color: Colors.white70)),
+            ]),
+          ]),
+        ),
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: tap,
+            child: Stack(children: [
+              TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: taps * 0.5),
+                  duration: const Duration(milliseconds: 180),
+                  builder: (c, v, _) => CustomPaint(painter: BeadsPainter(v), size: Size.infinite)),
+              Align(
+                  alignment: const Alignment(0, -0.75),
+                  child: Text('$count',
+                      style: const TextStyle(fontSize: 90, fontWeight: FontWeight.bold))),
+            ]),
+          ),
+        ),
+      ]);
+}
+
+class BeadsPainter extends CustomPainter {
+  final double phase;
+  BeadsPainter(this.phase);
+  @override
+  void paint(Canvas c, Size s) {
+    final p0 = Offset(0, s.height * 0.25);
+    final p1 = Offset(s.width * 0.6, s.height * 0.4);
+    final p2 = Offset(s.width * 0.95, s.height);
+    final path = Path()
+      ..moveTo(p0.dx, p0.dy)
+      ..quadraticBezierTo(p1.dx, p1.dy, p2.dx, p2.dy);
+    c.drawPath(
+        path,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4);
+    const n = 8;
+    for (var k = 0; k < n; k++) {
+      var u = ((k - phase) % n) / n;
+      if (u < 0) u += 1;
+      final x = (1 - u) * (1 - u) * p0.dx + 2 * (1 - u) * u * p1.dx + u * u * p2.dx;
+      final y = (1 - u) * (1 - u) * p0.dy + 2 * (1 - u) * u * p1.dy + u * u * p2.dy;
+      final a = m.sin(m.pi * u);
+      c.drawCircle(Offset(x, y), 22 + 16 * u,
+          Paint()..color = (k.isEven ? const Color(0xFFB04CE0) : plum).withOpacity(a));
+    }
   }
 
   @override
-  Widget build(BuildContext context) =>
-      Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Wrap(spacing: 8, children: [
-          for (final t in [33, 100, 1000])
-            ChoiceChip(
-                label: Text('$t'),
-                selected: target == t,
-                selectedColor: plum,
-                onSelected: (_) => setState(() {
-                      target = t;
-                      count = 0;
-                    })),
-        ]),
-        const SizedBox(height: 30),
-        GestureDetector(
-          onTap: tap,
-          child: Container(
-            width: 240,
-            height: 240,
-            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: grad),
-            alignment: Alignment.center,
-            child: Text('$count',
-                style: const TextStyle(fontSize: 80, fontWeight: FontWeight.bold)),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Text('الإجمالي: $total', style: const TextStyle(color: Colors.white70)),
-        TextButton(
-            onPressed: () => setState(() => count = 0),
-            child: const Text('تصفير العدّاد')),
-      ]);
+  bool shouldRepaint(BeadsPainter o) => true;
 }
