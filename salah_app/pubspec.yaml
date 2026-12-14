@@ -1,0 +1,17 @@
+name: salah_app
+description: صلاتي - مواقيت الصلاة والقرآن والقبلة
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  adhan_dart: ^1.1.0
+  geolocator: ^12.0.0
+  flutter_compass: ^0.8.0
+  shared_preferences: ^2.2.3
+  http: ^1.2.1
+  hijri: ^3.0.0
+flutter:
+  uses-material-design: true
