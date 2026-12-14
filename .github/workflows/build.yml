@@ -5,6 +5,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: salah_app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -25,4 +28,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: salah-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: salah_app/build/app/outputs/flutter-apk/app-release.apk
