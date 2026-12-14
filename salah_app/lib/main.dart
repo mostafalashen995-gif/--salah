@@ -232,8 +232,8 @@ Future<(double, double)?> getLoc() async {
     if (perm == LocationPermission.denied ||
         perm == LocationPermission.deniedForever) throw 'denied';
     final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 15)));
+        desiredAccuracy: LocationAccuracy.low,
+        timeLimit: const Duration(seconds: 15));
     await p.setDouble('lat', pos.latitude);
     await p.setDouble('lng', pos.longitude);
     return (pos.latitude, pos.longitude);
